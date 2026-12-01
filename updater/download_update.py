@@ -1,56 +1,65 @@
 import urllib.request
-import json
+import hashlib
+import os
 
-# BlackHoleOS UPDATE CENTER
+# BLACKHOLEOS DOWNLOAD MANAGER
 
-VERSION_URL = "https://raw.githubusercontent.com/shH-bit/BlackHoleOS/main/version.json"
+def calculate_sha256(filename):
+    sha256 = hashlib.sha256()
+
+    with open(filename, "rb") as file:
+        for chunk in iter(lambda: file.read(65536), b""):
+            sha256.update(chunk)
+
+    return sha256.hexdigest()
 
 
-def get_local_version():
+def download_update(url, expected_hash):
+
+    filename = "BlackHoleOS_update.zip"
+    temporary = filename + ".tmp"
+
+    print("BLACKHOLEOS UPDATE MANAGER")
+    print("---------------------------")
+    print("Downloading update...")
+
     try:
-        with open("version.json", "r") as file:
-            data = json.load(file)
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "BlackHoleOS-Updater"}
+        )
 
-        return data["version"]
+        with urllib.request.urlopen(request, timeout=30) as response:
+            with open(temporary, "wb") as file:
+                while True:
+                    chunk = response.read(65536)
 
-    except Exception as error:
-        print("Could not read local version:", error)
-        return None
+                    if not chunk:
+                        break
 
+                    file.write(chunk)
 
-def get_online_version():
-    try:
-        with urllib.request.urlopen(VERSION_URL, timeout=10) as response:
-            data = json.loads(response.read().decode("utf-8"))
+        print("Download completed!")
 
-        return data["version"]
+        actual_hash = calculate_sha256(temporary)
 
-    except Exception as error:
-        print("Could not check GitHub:", error)
-        return None
+        print("Checking SHA-256...")
 
+        if actual_hash.lower() != expected_hash.lower():
+            os.remove(temporary)
+            print("SECURITY ERROR: SHA-256 mismatch!")
+            return False
 
-def check_for_updates():
-    local = get_local_version()
-    online = get_online_version()
+        os.replace(temporary, filename)
 
-    if local is None or online is None:
-        print("Update check failed.")
-        return
+        print("SHA-256 verified!")
+        print("Update is ready.")
 
-    print("BlackHoleOS Update Center")
-    print("-------------------------")
-    print("Installed version:", local)
-    print("Latest version:", online)
-
-    if local != online:
-        print("An update may be available!")
         return True
 
-    print("BlackHoleOS is up to date!")
-    return False
+    except Exception as error:
+        if os.path.exists(temporary):
+            os.remove(temporary)
 
-
-if __name__ == "__main__":
-    check_for_updates()
-
+        print("Download failed:", error)
+        return False
